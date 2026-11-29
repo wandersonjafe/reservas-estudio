@@ -21,10 +21,12 @@ jobs:
         with:
           node-version: 20
 
-      - name: Instalar e compilar backend
+      - name: Instalar, validar e compilar backend
         working-directory: backend
         run: |
           npm ci
+          npm run typecheck
+          npm test
           npm run build
 
       - name: Instalar e compilar frontend

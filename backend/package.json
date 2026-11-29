@@ -6,8 +6,9 @@
   "scripts": {
     "start:dev": "tsx watch src/app.ts",
     "start": "node build/app.js",
-    "build": "tsup src --out-dir build",
-    "typecheck": "tsc --noEmit"
+    "build": "tsup \"src/**/*.ts\" \"!src/**/*.test.ts\" \"!src/**/*.spec.ts\" --out-dir build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "keywords": [],
   "author": "",
