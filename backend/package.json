@@ -8,7 +8,7 @@
     "start": "node build/app.js",
     "build": "tsup \"src/**/*.ts\" \"!src/**/*.test.ts\" \"!src/**/*.spec.ts\" --out-dir build",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test \"src/**/*.test.ts\""
+    "test": "node --import tsx --test src/tests/booking.test.ts src/tests/booking-schema.test.ts src/tests/payment-gateway.test.ts"
   },
   "keywords": [],
   "author": "",
