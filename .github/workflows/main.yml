@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar e compilar backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Instalar e compilar frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
