@@ -13,6 +13,16 @@ const simulateActionSchema = z.object({
   action: z.enum(["approve", "decline", "cancel", "expire"]),
 });
 
+const listBookingsQuerySchema = z.object({
+  status: z
+    .enum(["PENDING", "PAID", "CANCELLED", "EXPIRED", "FAILED"])
+    .optional(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data deve estar no formato YYYY-MM-DD.")
+    .optional(),
+});
+
 export class BookingController {
   private readonly gateway = new PagsmileGatewayService();
 
@@ -136,7 +146,8 @@ export class BookingController {
 
       if (!booking.externalPaymentId) {
         res.status(400).json({
-          message: "Esta reserva ainda não possui pagamento vinculado no gateway.",
+          message:
+            "Esta reserva ainda não possui pagamento vinculado no gateway.",
         });
         return;
       }
@@ -151,6 +162,36 @@ export class BookingController {
       const updated = await bookingRepo.save(booking);
 
       res.status(200).json(updated);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async list(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { status, date } = listBookingsQuerySchema.parse(req.query);
+      const bookingRepo = AppDataSource.getRepository(Booking);
+
+      const qb = bookingRepo
+        .createQueryBuilder("booking")
+        .leftJoinAndSelect("booking.package", "package")
+        .orderBy("booking.sessionDate", "ASC");
+
+      if (status) {
+        qb.andWhere("booking.status = :status", { status });
+      }
+
+      if (date) {
+        const startOfDay = new Date(`${date}T00:00:00.000Z`);
+        const endOfDay = new Date(`${date}T23:59:59.999Z`);
+        qb.andWhere("booking.sessionDate BETWEEN :startOfDay AND :endOfDay", {
+          startOfDay,
+          endOfDay,
+        });
+      }
+
+      const bookings = await qb.getMany();
+      res.status(200).json(bookings);
     } catch (error) {
       next(error);
     }
