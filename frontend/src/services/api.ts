@@ -1,8 +1,10 @@
 import type {
   Booking,
+  BookingStatusFilter,
   CreateBookingPayload,
+  LoginPayload,
+  LoginResponse,
   PhotoPackage,
-  SimulationAction,
 } from "../types/booking";
 
 const API_BASE_URL =
@@ -46,14 +48,50 @@ export async function getBookingById(
   return parseResponse<Booking>(response);
 }
 
-export async function simulateBookingAction(
-  id: string,
-  action: SimulationAction
-): Promise<Booking> {
-  const response = await fetch(`${API_BASE_URL}/bookings/${id}/simulate`, {
+export async function loginAdmin(payload: LoginPayload): Promise<LoginResponse> {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<LoginResponse>(response);
+}
+
+export async function fetchBookings(
+  token: string,
+  filters?: { status?: BookingStatusFilter; date?: string }
+): Promise<Booking[]> {
+  const params = new URLSearchParams();
+  if (filters?.status && filters.status !== "ALL") {
+    params.set("status", filters.status);
+  }
+  if (filters?.date) {
+    params.set("date", filters.date);
+  }
+
+  const queryString = params.toString();
+  const url = `${API_BASE_URL}/bookings${queryString ? `?${queryString}` : ""}`;
+
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return parseResponse<Booking[]>(response);
+}
+
+export async function updateBookingSchedule(
+  id: string,
+  sessionDate: string,
+  token: string
+): Promise<Booking> {
+  const response = await fetch(`${API_BASE_URL}/bookings/${id}/schedule`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ sessionDate }),
   });
   return parseResponse<Booking>(response);
 }

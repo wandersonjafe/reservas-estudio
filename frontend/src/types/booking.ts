@@ -8,9 +8,15 @@ export interface PhotoPackage {
   photosCount: number;
 }
 
-export type PaymentMethod = "PIX" | "CARD" | "BOLETO";
+export type PaymentMethod = "PIX" | "CREDIT_CARD" | "BOLETO";
 
-export type SimulationAction = "approve" | "decline" | "cancel" | "expire";
+export type BookingStatusFilter =
+  | "ALL"
+  | "PENDING"
+  | "PAID"
+  | "CANCELED"
+  | "EXPIRED"
+  | "FAILED";
 
 export interface Booking {
   id: string;
@@ -42,4 +48,13 @@ export interface CreateBookingPayload {
     email: string;
     document: string;
   };
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  token: string;
 }
