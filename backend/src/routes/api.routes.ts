@@ -27,8 +27,8 @@ router.get("/bookings/:id", (req, res, next) =>
   bookingController.getById(req, res, next)
 );
 
-router.post("/bookings/:id/simulate", ensureAuthenticated, (req, res, next) =>
-  bookingController.simulate(req, res, next)
+router.patch("/bookings/:id/schedule", ensureAuthenticated, (req, res, next) =>
+  bookingController.updateSchedule(req, res, next)
 );
 
 export { router as apiRouter, router as apiRoutes };

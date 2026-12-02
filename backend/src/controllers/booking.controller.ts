@@ -7,15 +7,15 @@ import {
   bookingIdParamSchema,
   createBookingSchema,
 } from "../schemas/booking.schema";
-import { PagsmileGatewayService } from "../services/payment-gateway.service";
-
-const simulateActionSchema = z.object({
-  action: z.enum(["approve", "decline", "cancel", "expire"]),
-});
+import {
+  GatewayPaymentResult,
+  PaymentGateway,
+} from "../services/payment-gateway.service";
+import { MercadoPagoGatewayService } from "../services/mercadopago-gateway.service";
 
 const listBookingsQuerySchema = z.object({
   status: z
-    .enum(["PENDING", "PAID", "CANCELLED", "EXPIRED", "FAILED"])
+    .enum(["PENDING", "PAID", "CANCELED", "EXPIRED", "FAILED"])
     .optional(),
   date: z
     .string()
@@ -23,8 +23,20 @@ const listBookingsQuerySchema = z.object({
     .optional(),
 });
 
+const updateScheduleSchema = z.object({
+  sessionDate: z
+    .string()
+    .refine((val) => !Number.isNaN(Date.parse(val)), {
+      message: "Data e horário inválidos.",
+    })
+    .transform((val) => new Date(val))
+    .refine((date) => date > new Date(), {
+      message: "A data do ensaio deve ser futura.",
+    }),
+});
+
 export class BookingController {
-  private readonly gateway = new PagsmileGatewayService();
+  private readonly gateway: PaymentGateway = new MercadoPagoGatewayService();
 
   async listPackages(_req: Request, res: Response, next: NextFunction) {
     try {
@@ -64,19 +76,26 @@ export class BookingController {
         amountInCents: selectedPackage.priceInCents,
         paymentMethod: parsed.paymentMethod,
         status: "PENDING",
-        gatewayProvider: process.env.PAYMENT_GATEWAY_PROVIDER || "juntosefaz",
+        gatewayProvider: this.gateway.providerName,
       });
 
       const savedBooking = await bookingRepo.save(booking);
 
-      const gatewayResult = await this.gateway.createPayment({
-        amountInCents: selectedPackage.priceInCents,
-        description: `Reserva ${selectedPackage.name} - ${parsed.customer.name}`,
-        customerName: parsed.customer.name,
-        customerEmail: parsed.customer.email,
-        reference: savedBooking.id,
-        paymentMethod: parsed.paymentMethod,
-      });
+      let gatewayResult: GatewayPaymentResult;
+      try {
+        gatewayResult = await this.gateway.createPayment({
+          amountInCents: selectedPackage.priceInCents,
+          description: `Reserva ${selectedPackage.name} - ${parsed.customer.name}`,
+          customerName: parsed.customer.name,
+          customerEmail: parsed.customer.email,
+          reference: savedBooking.id,
+          paymentMethod: parsed.paymentMethod,
+        });
+      } catch (gatewayError) {
+        savedBooking.status = "FAILED";
+        await bookingRepo.save(savedBooking);
+        throw gatewayError;
+      }
 
       savedBooking.externalPaymentId = gatewayResult.externalPaymentId;
       savedBooking.status = gatewayResult.status;
@@ -106,11 +125,14 @@ export class BookingController {
         return;
       }
 
-      if (
-        booking.externalPaymentId &&
-        booking.status === "PENDING" &&
-        req.query.sync === "true"
-      ) {
+      // Com ?sync=true, o status é reconsultado no Mercado Pago.
+      // Reservas antigas, criadas na fase de mock, têm ID "mock_..." e não existem no gateway.
+      const canSync =
+        req.query.sync === "true" &&
+        !!booking.externalPaymentId &&
+        !booking.externalPaymentId.startsWith("mock_");
+
+      if (canSync && booking.externalPaymentId) {
         const synced = await this.gateway.getPayment(
           booking.externalPaymentId,
           booking.paymentMethod
@@ -125,42 +147,31 @@ export class BookingController {
         await bookingRepo.save(booking);
       }
 
-      res.status(200).json(booking);
+      // Rota pública: não expõe o documento (CPF/CNPJ) do cliente.
+      res.status(200).json({ ...booking, customerDocument: undefined });
     } catch (error) {
       next(error);
     }
   }
 
-  async simulate(req: Request, res: Response, next: NextFunction) {
+  async updateSchedule(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = bookingIdParamSchema.parse(req.params);
-      const { action } = simulateActionSchema.parse(req.body);
+      const { sessionDate } = updateScheduleSchema.parse(req.body);
 
       const bookingRepo = AppDataSource.getRepository(Booking);
-      const booking = await bookingRepo.findOne({ where: { id } });
+      const booking = await bookingRepo.findOne({
+        where: { id },
+        relations: { package: true },
+      });
 
       if (!booking) {
         res.status(404).json({ message: "Reserva não encontrada." });
         return;
       }
 
-      if (!booking.externalPaymentId) {
-        res.status(400).json({
-          message:
-            "Esta reserva ainda não possui pagamento vinculado no gateway.",
-        });
-        return;
-      }
-
-      const result = await this.gateway.simulateAction(
-        booking.externalPaymentId,
-        booking.paymentMethod,
-        action
-      );
-
-      booking.status = result.status;
+      booking.sessionDate = sessionDate;
       const updated = await bookingRepo.save(booking);
-
       res.status(200).json(updated);
     } catch (error) {
       next(error);
